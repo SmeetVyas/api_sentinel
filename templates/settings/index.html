@@ -1,0 +1,130 @@
+{% extends 'base.html' %}
+{% block title %}Security & Platform Settings — API Sentinel{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Platform & Security Settings</h1>
+    <p class="page-subtitle">Security parameters, cryptographic configuration, and user audit logs.</p>
+  </div>
+</div>
+
+<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px;">
+  <!-- Security Posture Card -->
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        Security & SSRF Hardening
+      </h3>
+    </div>
+    <div class="card-body">
+      <div style="display: flex; flex-direction: column; gap: 14px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: 10px;">
+          <div>
+            <div style="font-weight: 600;">SSRF Strict Guard</div>
+            <div style="font-size: 12px; color: var(--text-muted);">Blocks loopbacks, RFC1918 private subnets, link-local, and cloud metadata</div>
+          </div>
+          <span class="badge-status badge-passed">ACTIVE</span>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: 10px;">
+          <div>
+            <div style="font-weight: 600;">At-Rest Secret Encryption</div>
+            <div style="font-size: 12px; color: var(--text-muted);">AES-CBC 128-bit with HMAC-SHA256 authenticated Fernet encryption</div>
+          </div>
+          {% if has_key %}
+            <span class="badge-status badge-passed">ENCRYPTED</span>
+          {% else %}
+            <span class="badge-status badge-neutral">SESSION FALLBACK</span>
+          {% endif %}
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: 10px;">
+          <div>
+            <div style="font-weight: 600;">Default HTTP Timeout</div>
+            <div style="font-size: 12px; color: var(--text-muted);">Prevents hanging sockets and worker thread exhaustion</div>
+          </div>
+          <span class="font-mono" style="font-weight: 600;">{{ timeout }}s</span>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <div>
+            <div style="font-weight: 600;">Max Response Body Limit</div>
+            <div style="font-size: 12px; color: var(--text-muted);">Prevents buffer overflow and out-of-memory denial of service</div>
+          </div>
+          <span class="font-mono" style="font-weight: 600;">{{ max_bytes|filesizeformat }}</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- User Account Card -->
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        Developer Profile
+      </h3>
+    </div>
+    <div class="card-body">
+      <div style="display: flex; flex-direction: column; gap: 14px;">
+        <div style="display: flex; justify-content: space-between; border-bottom: 1px solid var(--border-color); padding-bottom: 10px;">
+          <span style="color: var(--text-muted);">Username:</span>
+          <b>{{ user.username }}</b>
+        </div>
+        <div style="display: flex; justify-content: space-between; border-bottom: 1px solid var(--border-color); padding-bottom: 10px;">
+          <span style="color: var(--text-muted);">Email:</span>
+          <b>{{ user.email|default:"Not specified" }}</b>
+        </div>
+        <div style="display: flex; justify-content: space-between; border-bottom: 1px solid var(--border-color); padding-bottom: 10px;">
+          <span style="color: var(--text-muted);">Member Since:</span>
+          <span>{{ user.date_joined|date:"M d, Y" }}</span>
+        </div>
+        <div style="display: flex; justify-content: space-between;">
+          <span style="color: var(--text-muted);">Active Session:</span>
+          <span class="badge-status badge-passed">Authenticated</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Audit Log Table -->
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      Security & Action Audit Logs
+    </h3>
+  </div>
+  <div class="table-responsive">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Timestamp (UTC)</th>
+          <th>Action</th>
+          <th>Details</th>
+          <th>User</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for log in audit_logs %}
+        <tr>
+          <td style="font-size: 12px; color: var(--text-muted);">{{ log.timestamp|date:"Y-m-d H:i:s" }}</td>
+          <td>
+            <span class="badge-status badge-neutral" style="font-family: var(--font-mono);">{{ log.action }}</span>
+          </td>
+          <td>{{ log.details }}</td>
+          <td><b>{{ log.user.username }}</b></td>
+        </tr>
+        {% empty %}
+        <tr>
+          <td colspan="4" style="text-align: center; color: var(--text-muted); padding: 20px;">No audit events logged yet.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

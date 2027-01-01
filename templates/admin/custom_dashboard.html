@@ -1,0 +1,299 @@
+{% extends 'base.html' %}
+{% block title %}Platform Admin Dashboard — API Sentinel{% endblock %}
+
+{% block content %}
+<div class="dashboard-header" style="margin-bottom: 24px;">
+  <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+    <div>
+      <div style="display: flex; align-items: center; gap: 8px;">
+        <h1 style="font-size: 24px; font-weight: 700; color: var(--text-main); margin: 0;">Platform Administration</h1>
+        <span class="badge-status badge-passed" style="font-size: 11px; padding: 2px 8px;">Superuser Console</span>
+      </div>
+      <p style="font-size: 13px; color: var(--text-muted); margin: 4px 0 0;">
+        System health overview, user management, audit trails, and multi-tenant telemetry
+      </p>
+    </div>
+    <div style="display: flex; gap: 10px;">
+      <a href="/admin/" target="_blank" class="btn btn-secondary btn-sm" title="Open Django Built-in Admin">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+          <polyline points="15 3 21 3 21 9"></polyline>
+          <line x1="10" y1="14" x2="21" y2="3"></line>
+        </svg>
+        Django Admin
+      </a>
+    </div>
+  </div>
+</div>
+
+<!-- Primary Metric Cards -->
+<div class="stats-grid" style="grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 24px;">
+  <div class="stat-card">
+    <div class="stat-label">Total Users</div>
+    <div class="stat-value" style="color: var(--primary);">{{ total_users }}</div>
+    <div class="stat-subtext">{{ active_users }} Active &bull; {{ inactive_users }} Inactive</div>
+  </div>
+
+  <div class="stat-card">
+    <div class="stat-label">Total Projects</div>
+    <div class="stat-value">{{ total_projects }}</div>
+    <div class="stat-subtext">{{ total_endpoints }} Configured Endpoints</div>
+  </div>
+
+  <div class="stat-card">
+    <div class="stat-label">Test Executions</div>
+    <div class="stat-value">{{ total_test_runs }}</div>
+    <div class="stat-subtext">{{ successful_runs }} Passed &bull; {{ failed_runs }} Failed</div>
+  </div>
+
+  <div class="stat-card">
+    <div class="stat-label">Overall Pass Rate</div>
+    <div class="stat-value" style="color: {% if overall_pass_rate >= 80 %}#10b981{% else %}#ef4444{% endif %};">
+      {{ overall_pass_rate }}%
+    </div>
+    <div class="stat-subtext">Across all user test suites</div>
+  </div>
+
+  <div class="stat-card">
+    <div class="stat-label">Active Monitors</div>
+    <div class="stat-value" style="color: #06b6d4;">{{ active_monitors }}</div>
+    <div class="stat-subtext">{{ total_monitors }} Total &bull; {{ total_monitor_checks }} Checks</div>
+  </div>
+
+  <div class="stat-card">
+    <div class="stat-label">Builder Requests</div>
+    <div class="stat-value">{{ total_builder_requests }}</div>
+    <div class="stat-subtext">Persisted in database history</div>
+  </div>
+</div>
+
+<!-- Analytics and System Health Grid -->
+<div style="display: grid; grid-template-columns: 2fr 1fr; gap: 20px; margin-bottom: 24px;">
+  <!-- User Registrations Chart -->
+  <div class="card" style="padding: 20px;">
+    <h3 style="font-size: 15px; font-weight: 700; color: var(--text-main); margin-bottom: 14px;">User Registration Trend (Past 7 Days)</h3>
+    <div style="height: 200px; position: relative;">
+      <canvas id="adminRegChart"></canvas>
+    </div>
+  </div>
+
+  <!-- System Health & Environment -->
+  <div class="card" style="padding: 20px;">
+    <h3 style="font-size: 15px; font-weight: 700; color: var(--text-main); margin-bottom: 14px;">System Environment</h3>
+    <div style="font-size: 13px; line-height: 2; color: var(--text-muted);">
+      <div style="display: flex; justify-content: space-between; border-bottom: 1px solid var(--border-color); padding-bottom: 4px;">
+        <span>Python Engine:</span>
+        <span style="color: var(--text-main); font-weight: 600; font-family: monospace;">{{ python_version }}</span>
+      </div>
+      <div style="display: flex; justify-content: space-between; border-bottom: 1px solid var(--border-color); padding: 4px 0;">
+        <span>Django Framework:</span>
+        <span style="color: var(--text-main); font-weight: 600; font-family: monospace;">v{{ django_version }}</span>
+      </div>
+      <div style="display: flex; justify-content: space-between; border-bottom: 1px solid var(--border-color); padding: 4px 0;">
+        <span>Database Engine:</span>
+        <span style="color: var(--text-main); font-weight: 600; text-transform: uppercase;">{{ db_engine }}</span>
+      </div>
+      <div style="display: flex; justify-content: space-between; border-bottom: 1px solid var(--border-color); padding: 4px 0;">
+        <span>SSRF Strict Mode:</span>
+        <span class="badge-status badge-passed" style="font-size: 10px;">ACTIVE</span>
+      </div>
+      <div style="display: flex; justify-content: space-between; padding-top: 4px;">
+        <span>System Status:</span>
+        <span style="color: #10b981; font-weight: 600;">● Operational</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- User Management Table with Search & Filter -->
+<div class="card" style="margin-bottom: 24px;">
+  <div class="card-header" style="padding: 16px 20px; flex-wrap: wrap; gap: 12px;">
+    <div>
+      <h3 style="font-size: 16px; font-weight: 700; color: var(--text-main); margin: 0;">User Account Management</h3>
+      <p style="font-size: 12px; color: var(--text-muted); margin: 2px 0 0;">Search, activate, deactivate, or delete registered user accounts</p>
+    </div>
+    <!-- Search and Filters -->
+    <form method="GET" style="display: flex; gap: 8px; align-items: center;">
+      <input type="text" name="q" value="{{ user_query }}" class="form-input font-mono" placeholder="Search username/email..." style="width: 220px; font-size: 12px; padding: 6px 10px;" />
+      <select name="status" class="form-select" style="width: 110px; font-size: 12px; padding: 6px;" onchange="this.form.submit()">
+        <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All</option>
+        <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active</option>
+        <option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>Inactive</option>
+      </select>
+      <button type="submit" class="btn btn-secondary btn-sm">Filter</button>
+      {% if user_query or status_filter != 'all' %}
+        <a href="{% url 'admin_dashboard' %}" class="btn btn-secondary btn-sm" title="Clear Filters">✕</a>
+      {% endif %}
+    </form>
+  </div>
+
+  <div class="table-container">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>User</th>
+          <th>Email Address</th>
+          <th>Status</th>
+          <th>Role</th>
+          <th>Verified</th>
+          <th>Date Joined</th>
+          <th style="text-align: right;">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in users_list %}
+        <tr>
+          <td>
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <div style="width: 28px; height: 28px; border-radius: 50%; background: var(--border-color); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 12px;">
+                {{ u.username|make_list|first|upper }}
+              </div>
+              <span style="font-weight: 600; color: var(--text-main);">{{ u.username }}</span>
+            </div>
+          </td>
+          <td style="font-size: 13px;">{{ u.email }}</td>
+          <td>
+            {% if u.is_active %}
+              <span class="badge-status badge-passed">Active</span>
+            {% else %}
+              <span class="badge-status badge-failed">Inactive</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if u.is_superuser %}
+              <span style="font-size: 11px; font-weight: 600; color: #9333ea;">Superuser</span>
+            {% elif u.is_staff %}
+              <span style="font-size: 11px; font-weight: 600; color: var(--primary);">Staff</span>
+            {% else %}
+              <span style="font-size: 11px; color: var(--text-muted);">Developer</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if u.profile.email_verified %}
+              <span style="color: #10b981; font-size: 13px;">✓</span>
+            {% else %}
+              <span style="color: var(--text-muted); font-size: 13px;">✕</span>
+            {% endif %}
+          </td>
+          <td style="font-size: 12px; color: var(--text-muted);">{{ u.date_joined|date:"Y-m-d" }}</td>
+          <td style="text-align: right;">
+            {% if u != request.user %}
+              <div style="display: inline-flex; gap: 6px;">
+                <!-- Toggle Status Button -->
+                <form method="POST" action="{% url 'admin_user_toggle_active' u.id %}" style="display: inline;">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-secondary btn-sm" style="font-size: 11px; padding: 4px 8px;">
+                    {% if u.is_active %}Deactivate{% else %}Activate{% endif %}
+                  </button>
+                </form>
+                <!-- Delete Button -->
+                {% if not u.is_superuser %}
+                  <a href="{% url 'admin_user_delete' u.id %}" class="btn btn-danger btn-sm" style="font-size: 11px; padding: 4px 8px;">
+                    Delete
+                  </a>
+                {% endif %}
+              </div>
+            {% else %}
+              <span style="font-size: 11px; color: var(--text-muted);">(You)</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr>
+          <td colspan="7" style="text-align: center; color: var(--text-muted); padding: 24px;">No users found matching query.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Bottom Row: Audit Trail & Login Telemetry -->
+<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+  <!-- Recent Audit Logs -->
+  <div class="card">
+    <div class="card-header" style="padding: 14px 18px;">
+      <h3 style="font-size: 14px; font-weight: 700; color: var(--text-main); margin: 0;">Recent Audit Trail</h3>
+    </div>
+    <div style="max-height: 320px; overflow-y: auto;">
+      {% for audit in recent_audits %}
+      <div style="padding: 10px 16px; border-bottom: 1px solid var(--border-color); font-size: 12px;">
+        <div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
+          <span style="font-weight: 600; color: var(--text-main);">{{ audit.user.username }}: {{ audit.action }}</span>
+          <span style="color: var(--text-muted); font-size: 11px;">{{ audit.timestamp|timesince }} ago</span>
+        </div>
+        <p style="margin: 0; color: var(--text-muted); font-size: 11px;">{{ audit.details }}</p>
+      </div>
+      {% empty %}
+      <div style="padding: 24px; text-align: center; color: var(--text-muted); font-size: 12px;">No audit logs recorded yet.</div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Recent Login Attempts -->
+  <div class="card">
+    <div class="card-header" style="padding: 14px 18px;">
+      <h3 style="font-size: 14px; font-weight: 700; color: var(--text-main); margin: 0;">Recent Login Attempts</h3>
+    </div>
+    <div style="max-height: 320px; overflow-y: auto;">
+      {% for login_log in recent_logins %}
+      <div style="padding: 10px 16px; border-bottom: 1px solid var(--border-color); font-size: 12px; display: flex; justify-content: space-between; align-items: center;">
+        <div>
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <span style="font-weight: 600; color: var(--text-main);">{{ login_log.username_attempted }}</span>
+            {% if login_log.is_successful %}
+              <span class="badge-status badge-passed" style="font-size: 9px; padding: 1px 5px;">SUCCESS</span>
+            {% else %}
+              <span class="badge-status badge-failed" style="font-size: 9px; padding: 1px 5px;">FAILED</span>
+            {% endif %}
+          </div>
+          <span style="font-size: 11px; color: var(--text-muted); font-family: monospace;">{{ login_log.ip_address|default:"127.0.0.1" }}</span>
+        </div>
+        <span style="color: var(--text-muted); font-size: 11px;">{{ login_log.timestamp|date:"H:i:s" }}</span>
+      </div>
+      {% empty %}
+      <div style="padding: 24px; text-align: center; color: var(--text-muted); font-size: 12px;">No login attempts recorded yet.</div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  const ctx = document.getElementById('adminRegChart');
+  if (ctx && typeof Chart !== 'undefined') {
+    new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: {{ date_labels|safe }},
+        datasets: [{
+          label: 'New Registrations',
+          data: {{ reg_counts|safe }},
+          borderColor: '#4f46e5',
+          backgroundColor: 'rgba(79, 70, 229, 0.1)',
+          fill: true,
+          tension: 0.35,
+          pointRadius: 4,
+          pointBackgroundColor: '#4f46e5',
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false }
+        },
+        scales: {
+          y: {
+            beginAtZero: true,
+            ticks: { precision: 0 }
+          }
+        }
+      }
+    });
+  }
+});
+</script>
+{% endblock %}

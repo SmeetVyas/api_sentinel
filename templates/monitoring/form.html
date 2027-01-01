@@ -1,0 +1,63 @@
+{% extends 'base.html' %}
+{% block title %}{{ title }} — API Sentinel{% endblock %}
+
+{% block content %}
+<div style="max-width: 600px; margin: 20px auto;">
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">{{ title }}</h2>
+    </div>
+    <div class="card-body">
+      <form method="POST">
+        {% csrf_token %}
+
+        {% if form.non_field_errors %}
+          <div style="background-color: var(--danger-bg); border: 1px solid var(--danger-border); color: var(--danger); padding: 10px 14px; border-radius: var(--radius-sm); font-size: 13px; margin-bottom: 16px;">
+            {{ form.non_field_errors.0 }}
+          </div>
+        {% endif %}
+
+        <div class="form-group">
+          <label class="form-label" for="id_endpoint">Endpoint to Monitor</label>
+          {{ form.endpoint }}
+          {% if form.endpoint.errors %}<div class="form-errors">{{ form.endpoint.errors.0 }}</div>{% endif %}
+          <div class="form-help">Select an endpoint you own and are authorized to test.</div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="id_interval_minutes">Polling Interval</label>
+          {{ form.interval_minutes }}
+          {% if form.interval_minutes.errors %}<div class="form-errors">{{ form.interval_minutes.errors.0 }}</div>{% endif %}
+        </div>
+
+        <div class="form-group" style="display: flex; align-items: center; gap: 8px;">
+          {{ form.is_active }}
+          <label for="id_is_active" style="font-size: 13.5px; cursor: pointer; margin: 0;">Monitor is Active</label>
+        </div>
+
+        <!-- Failure Alert Email Section -->
+        <div style="background-color: var(--bg-card-header); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 14px 16px; margin: 18px 0;">
+          <div class="form-group" style="display: flex; align-items: center; gap: 8px; margin-bottom: 10px;">
+            {{ form.notify_email_on_failure }}
+            <label for="notify_email_checkbox" style="font-size: 13.5px; font-weight: 600; cursor: pointer; margin: 0;">
+              Dispatch Email Alert on Check Failure
+            </label>
+          </div>
+
+          <div class="form-group" style="margin-bottom: 0;">
+            <label class="form-label" for="notification_email_input">Recipient Alert Email</label>
+            {{ form.notification_email }}
+            {% if form.notification_email.errors %}<div class="form-errors">{{ form.notification_email.errors.0 }}</div>{% endif %}
+            <div class="form-help">Will receive instant diagnostic notification if the endpoint fails health checks.</div>
+          </div>
+        </div>
+
+        <div style="display: flex; gap: 10px; margin-top: 24px;">
+          <button type="submit" class="btn btn-primary">Save Monitor Schedule</button>
+          <a href="{% url 'monitor_list' %}" class="btn btn-secondary">Cancel</a>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+{% block title %}Delete Monitor — API Sentinel{% endblock %}
+
+{% block content %}
+<div style="max-width: 480px; margin: 40px auto;">
+  <div class="card" style="border-color: var(--danger-border);">
+    <div class="card-header" style="background-color: var(--danger-bg);">
+      <h2 class="card-title" style="color: var(--danger);">Remove Monitor Schedule</h2>
+    </div>
+    <div class="card-body">
+      <p style="margin-bottom: 14px;">
+        Are you sure you want to stop scheduled monitoring for <b>{{ schedule.endpoint.name }}</b>?
+      </p>
+      <div style="font-size: 13px; color: var(--text-muted); margin-bottom: 20px;">
+        Historical uptime telemetry logs for this monitor will be permanently removed.
+      </div>
+
+      <form method="POST">
+        {% csrf_token %}
+        <div style="display: flex; gap: 10px;">
+          <button type="submit" class="btn btn-danger">Yes, Remove Schedule</button>
+          <a href="{% url 'monitor_list' %}" class="btn btn-secondary">Cancel</a>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

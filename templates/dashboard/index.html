@@ -1,0 +1,231 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Dashboard — API Sentinel{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">
+      {% if active_project %}
+        {{ active_project.name }} Dashboard
+      {% else %}
+        Overview Dashboard
+      {% endif %}
+    </h1>
+    <p class="page-subtitle">Real-time health, pass rates, and latency analytics for your APIs.</p>
+  </div>
+  <div class="page-actions">
+    <a href="{% url 'request_builder' %}" class="btn btn-secondary">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4 20-7z"/></svg>
+      API Playground
+    </a>
+    <a href="{% url 'endpoint_create' %}" class="btn btn-secondary">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      Add Endpoint
+    </a>
+    <a href="{% url 'suite_list' %}" class="btn btn-primary">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+      Run Test Suite
+    </a>
+  </div>
+</div>
+
+<!-- Metrics Cards -->
+<div class="stats-grid">
+  <div class="stat-card">
+    <span class="stat-label">Total Endpoints</span>
+    <span class="stat-value">{{ total_endpoints }}</span>
+    <span class="stat-sub">Across active workspace</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">Total Test Runs</span>
+    <span class="stat-value">{{ total_runs }}</span>
+    <span class="stat-sub">{{ passed_runs_count }} passed / {{ failed_runs_count }} failed</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">Pass Rate</span>
+    <span class="stat-value" style="color: {% if pass_rate >= 80 %}var(--success){% elif pass_rate > 0 %}var(--danger){% else %}var(--text-main){% endif %};">
+      {{ pass_rate }}%
+    </span>
+    <span class="stat-sub">Execution success ratio</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">Avg Latency</span>
+    <span class="stat-value">{{ avg_latency }} <small style="font-size:14px; font-weight:500;">ms</small></span>
+    <span class="stat-sub">Across recorded runs</span>
+  </div>
+</div>
+
+{% if total_runs == 0 and total_endpoints == 0 %}
+  <!-- Empty State when brand new -->
+  <div class="card">
+    <div class="card-body empty-state">
+      <svg class="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+        <path d="m9 12 2 2 4-4"/>
+      </svg>
+      <h3 class="empty-state-title">Welcome to API Sentinel!</h3>
+      <p class="empty-state-desc">
+        You haven't configured any API endpoints or executed any test runs yet. You can create your first endpoint or load realistic demo data instantly.
+      </p>
+      <div style="display: flex; gap: 10px; justify-content: center;">
+        <a href="{% url 'request_builder' %}" class="btn btn-primary">Open Request Builder</a>
+        <a href="{% url 'project_create' %}" class="btn btn-secondary">Create a Project</a>
+      </div>
+    </div>
+  </div>
+{% else %}
+
+  <!-- Charts Row -->
+  <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 20px; margin-bottom: 24px;">
+    <!-- Latency Trend Chart -->
+    <div class="card" style="margin-bottom: 0;">
+      <div class="card-header">
+        <h3 class="card-title">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          Response Time Trend (Last 10 Runs)
+        </h3>
+      </div>
+      <div class="card-body" style="height: 250px;">
+        {% if chart_latencies %}
+          <canvas id="latencyTrendChart"></canvas>
+        {% else %}
+          <div class="empty-state" style="padding: 40px 0;">
+            <p style="color:var(--text-muted); font-size:13px;">Execute runs to visualize latency trends.</p>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Pass/Fail Donut Chart -->
+    <div class="card" style="margin-bottom: 0;">
+      <div class="card-header">
+        <h3 class="card-title">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
+          Pass vs Failure Ratio
+        </h3>
+      </div>
+      <div class="card-body" style="height: 250px; display: flex; align-items: center; justify-content: center;">
+        {% if total_runs > 0 %}
+          <canvas id="passFailDonutChart"></canvas>
+        {% else %}
+          <p style="color:var(--text-muted); font-size:13px;">No runs recorded.</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Tables Row -->
+  <div style="display: grid; grid-template-columns: 3fr 2fr; gap: 20px;">
+    <!-- Recent Test Runs -->
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          Recent Test Runs
+        </h3>
+        <a href="{% url 'history' %}" class="btn btn-secondary btn-sm">View All</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Status</th>
+              <th>Suite / Target</th>
+              <th>Pass Rate</th>
+              <th>Duration</th>
+              <th>Executed</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for run in recent_runs %}
+            <tr>
+              <td>
+                {% if run.status == 'PASSED' %}
+                  <span class="badge-status badge-passed">PASS</span>
+                {% elif run.status == 'FAILED' %}
+                  <span class="badge-status badge-failed">FAIL</span>
+                {% else %}
+                  <span class="badge-status badge-running">{{ run.status }}</span>
+                {% endif %}
+              </td>
+              <td>
+                <b>{{ run.suite.name|default:"Direct Test" }}</b>
+                <div style="font-size:11px; color:var(--text-muted);">{{ run.project.name }}</div>
+              </td>
+              <td>{{ run.pass_percentage }}% ({{ run.passed_tests }}/{{ run.total_tests }})</td>
+              <td class="font-mono">{{ run.total_duration_ms|floatformat:1 }}ms</td>
+              <td style="font-size:12px; color:var(--text-muted);">{{ run.started_at|date:"M d, H:i" }}</td>
+              <td>
+                <a href="{% url 'test_run_detail' run.id %}" class="btn btn-secondary btn-sm">Details</a>
+              </td>
+            </tr>
+            {% empty %}
+            <tr>
+              <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 20px;">No recent runs recorded.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Slowest Endpoints -->
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          Slowest Endpoints
+        </h3>
+      </div>
+      <div class="table-responsive">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Endpoint</th>
+              <th>Avg Latency</th>
+              <th>Samples</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in slowest_endpoints %}
+            <tr>
+              <td>
+                <span class="badge-method badge-{{ item.endpoint__method|lower }}">{{ item.endpoint__method }}</span>
+                <span style="margin-left: 4px; font-weight: 500;">{{ item.endpoint__name }}</span>
+              </td>
+              <td class="font-mono" style="font-weight: 600; color: {% if item.avg_latency > 1000 %}var(--danger){% elif item.avg_latency > 400 %}var(--warning){% else %}var(--text-main){% endif %};">
+                {{ item.avg_latency|floatformat:1 }}ms
+              </td>
+              <td style="color:var(--text-muted); font-size:12px;">{{ item.total_checks }} checks</td>
+            </tr>
+            {% empty %}
+            <tr>
+              <td colspan="3" style="text-align: center; color: var(--text-muted); padding: 20px;">No latency telemetry recorded yet.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+{% endif %}
+
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{% static 'js/dashboard_charts.js' %}"></script>
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    const labels = {{ chart_labels|safe }};
+    const latencies = {{ chart_latencies|safe }};
+    const passed = {{ passed_runs_count|default:0 }};
+    const failed = {{ failed_runs_count|default:0 }};
+    if (window.renderDashboardCharts) {
+      window.renderDashboardCharts(labels, latencies, passed, failed);
+    }
+  });
+</script>
+{% endblock %}

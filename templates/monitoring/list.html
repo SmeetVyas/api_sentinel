@@ -1,0 +1,158 @@
+{% extends 'base.html' %}
+{% block title %}Endpoint Monitoring — API Sentinel{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Scheduled Health Monitors</h1>
+    <p class="page-subtitle">Continuous availability monitoring, periodic status pings, and automated failure alerts.</p>
+  </div>
+  <div class="page-actions">
+    <a href="{% url 'monitor_create' %}" class="btn btn-primary">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      Configure Monitor
+    </a>
+  </div>
+</div>
+
+<!-- Active Schedules Section -->
+<div class="card" style="margin-bottom: 24px;">
+  <div class="card-header">
+    <h3 class="card-title">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+      Configured Monitoring Schedules ({{ schedules.count }})
+    </h3>
+  </div>
+  <div class="table-responsive">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Endpoint</th>
+          <th>Interval</th>
+          <th>Status</th>
+          <th>Uptime (Recent)</th>
+          <th>Last Checked</th>
+          <th>Alerts</th>
+          <th style="text-align: right;">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for sch in schedules %}
+        <tr>
+          <td>
+            <span class="badge-method badge-{{ sch.endpoint.method|lower }}">{{ sch.endpoint.method }}</span>
+            <span style="font-weight: 600; margin-left: 6px;">{{ sch.endpoint.name }}</span>
+            <div class="font-mono" style="font-size: 11.5px; color: var(--text-muted); max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+              {{ sch.endpoint.url }}
+            </div>
+          </td>
+          <td>{{ sch.get_interval_minutes_display }}</td>
+          <td>
+            {% if sch.is_active %}
+              <span class="badge-status badge-passed">ACTIVE</span>
+            {% else %}
+              <span class="badge-status badge-neutral">PAUSED</span>
+            {% endif %}
+          </td>
+          <td>
+            <span style="font-weight: 700; color: {% if sch.uptime_percentage >= 95 %}var(--success){% else %}var(--danger){% endif %};">
+              {{ sch.uptime_percentage }}%
+            </span>
+          </td>
+          <td style="font-size: 12px; color: var(--text-muted);">
+            {{ sch.last_checked_at|date:"M d, H:i:s"|default:"Pending initial check" }}
+          </td>
+          <td>
+            {% if sch.notify_email_on_failure %}
+              <span class="badge-status badge-neutral" title="Email: {{ sch.notification_email }}">📧 Enabled</span>
+            {% else %}
+              <span style="color:var(--text-muted); font-size:12px;">Off</span>
+            {% endif %}
+          </td>
+          <td style="text-align: right;">
+            <div style="display: inline-flex; gap: 6px; align-items: center;">
+              <form method="POST" action="{% url 'monitor_trigger_now' sch.id %}" style="display: inline;">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-primary btn-sm" title="Trigger instant health check">
+                  ▶ Check Now
+                </button>
+              </form>
+              <form method="POST" action="{% url 'monitor_toggle' sch.id %}" style="display: inline;">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-secondary btn-sm">
+                  {% if sch.is_active %}Pause{% else %}Resume{% endif %}
+                </button>
+              </form>
+              <a href="{% url 'monitor_update' sch.id %}" class="btn btn-secondary btn-sm">Edit</a>
+              <a href="{% url 'monitor_delete' sch.id %}" class="btn btn-secondary btn-sm" style="color:var(--danger);">Del</a>
+            </div>
+          </td>
+        </tr>
+        {% empty %}
+        <tr>
+          <td colspan="7" style="text-align: center; color: var(--text-muted); padding: 32px;">
+            <div class="empty-state" style="padding: 0;">
+              <h3 class="empty-state-title">No Endpoint Monitors Configured</h3>
+              <p class="empty-state-desc">Set up periodic background health checks to monitor API uptime and latency.</p>
+              <a href="{% url 'monitor_create' %}" class="btn btn-primary">Configure First Monitor</a>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Recent Health Check Logs -->
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      Recent Health Check Telemetry Logs
+    </h3>
+  </div>
+  <div class="table-responsive">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Health Status</th>
+          <th>Endpoint Target</th>
+          <th>HTTP Code</th>
+          <th>Latency</th>
+          <th>Message / Diagnostic</th>
+          <th>Timestamp (UTC)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for log in recent_logs %}
+        <tr>
+          <td>
+            {% if log.is_healthy %}
+              <span class="badge-status badge-passed">HEALTHY</span>
+            {% else %}
+              <span class="badge-status badge-failed">UNHEALTHY</span>
+            {% endif %}
+          </td>
+          <td>
+            <b>{{ log.schedule.endpoint.name }}</b>
+          </td>
+          <td class="font-mono">HTTP {{ log.status_code|default:"-" }}</td>
+          <td class="font-mono">{{ log.elapsed_ms|floatformat:1 }}ms</td>
+          <td style="font-size: 12.5px; color: {% if not log.is_healthy %}var(--danger){% else %}var(--text-muted){% endif %};">
+            {{ log.message }}
+          </td>
+          <td style="font-size: 12px; color: var(--text-muted);">{{ log.checked_at|date:"Y-m-d H:i:s" }}</td>
+        </tr>
+        {% empty %}
+        <tr>
+          <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 24px;">
+            No check logs recorded yet. Trigger a check or run <code>python manage.py run_monitor</code>.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

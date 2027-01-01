@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% block title %}404 — Page Not Found | API Sentinel{% endblock %}
+
+{% block content %}
+<div style="max-width: 520px; margin: 60px auto; text-align: center;">
+  <div class="card" style="padding: 40px 24px;">
+    <div style="font-size: 64px; font-weight: 800; color: var(--primary); line-height: 1; margin-bottom: 12px;">404</div>
+    <h2 style="font-size: 20px; font-weight: 700; color: var(--text-main); margin-bottom: 8px;">Resource Not Found</h2>
+    <p style="font-size: 14px; color: var(--text-muted); line-height: 1.6; margin-bottom: 24px;">
+      The requested endpoint, test run, or page could not be located. It may have been deleted or moved.
+    </p>
+    <div>
+      <a href="{% url 'dashboard' %}" class="btn btn-primary">Return to Dashboard</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

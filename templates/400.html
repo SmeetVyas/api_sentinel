@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% block title %}400 — Bad Request | API Sentinel{% endblock %}
+
+{% block content %}
+<div style="max-width: 520px; margin: 60px auto; text-align: center;">
+  <div class="card" style="padding: 40px 24px;">
+    <div style="font-size: 64px; font-weight: 800; color: var(--danger); line-height: 1; margin-bottom: 12px;">400</div>
+    <h2 style="font-size: 20px; font-weight: 700; color: var(--text-main); margin-bottom: 8px;">Bad Request</h2>
+    <p style="font-size: 14px; color: var(--text-muted); line-height: 1.6; margin-bottom: 24px;">
+      The server could not understand the request due to malformed syntax, invalid parameters, or security violations.
+    </p>
+    <div>
+      <a href="{% url 'dashboard' %}" class="btn btn-primary">Return to Dashboard</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

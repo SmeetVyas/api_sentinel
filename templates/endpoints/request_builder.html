@@ -1,0 +1,306 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}API Request Builder — API Sentinel{% endblock %}
+
+{% block content %}
+<div class="page-header" style="margin-bottom: 20px;">
+  <div>
+    <h1 class="page-title">API Request Builder</h1>
+    <p class="page-subtitle">Interactive HTTP playground with SSRF pre-flight validation, multi-auth schemes, and persisted request history.</p>
+  </div>
+  <div class="page-actions" style="display: flex; gap: 8px;">
+    <button type="button" class="btn btn-secondary btn-sm" id="rbOpenHistoryBtn" title="View Request History">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+      </svg>
+      History (<span id="historyCount">{{ recent_history|length }}</span>)
+    </button>
+    <button type="button" class="btn btn-secondary btn-sm" id="rbSaveEndpointModalBtn">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+      Save to Project
+    </button>
+  </div>
+</div>
+
+<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;" id="builderMainLayout">
+  <!-- Left Column: Request Configuration -->
+  <div class="card" style="box-shadow: var(--shadow-sm); border-radius: 10px;">
+    <div class="card-header" style="padding: 16px 20px;">
+      <h3 class="card-title" style="font-size: 15px;">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4 20-7z"/></svg>
+        Outbound Request Setup
+      </h3>
+    </div>
+    <div class="card-body" style="padding: 20px;">
+      <!-- Method & URL Input Bar -->
+      <div style="display: flex; gap: 8px; margin-bottom: 16px;">
+        <select id="rbMethod" class="form-select font-mono" style="width: 115px; font-weight: 700;">
+          <option value="GET" {% if prefill.method == 'GET' %}selected{% endif %}>GET</option>
+          <option value="POST" {% if prefill.method == 'POST' %}selected{% endif %}>POST</option>
+          <option value="PUT" {% if prefill.method == 'PUT' %}selected{% endif %}>PUT</option>
+          <option value="PATCH" {% if prefill.method == 'PATCH' %}selected{% endif %}>PATCH</option>
+          <option value="DELETE" {% if prefill.method == 'DELETE' %}selected{% endif %}>DELETE</option>
+          <option value="HEAD" {% if prefill.method == 'HEAD' %}selected{% endif %}>HEAD</option>
+          <option value="OPTIONS" {% if prefill.method == 'OPTIONS' %}selected{% endif %}>OPTIONS</option>
+        </select>
+        
+        <input type="url" id="rbUrl" class="form-input font-mono" placeholder="https://api.example.com/v1/resource" value="{{ prefill.url|default:'https://jsonplaceholder.typicode.com/posts/1' }}" style="flex: 1;" required />
+        
+        <button type="button" id="rbSendBtn" class="btn btn-primary" style="padding: 0 20px; font-weight: 600;">
+          Send
+        </button>
+      </div>
+
+      <!-- Request Tabs (Params, Headers, Auth, Body) -->
+      <div class="rb-tabs-container">
+        <div class="tab-nav">
+          <button type="button" class="tab-btn active" data-tab="tabParams">Params</button>
+          <button type="button" class="tab-btn" data-tab="tabHeaders">Headers</button>
+          <button type="button" class="tab-btn" data-tab="tabAuth">Auth</button>
+          <button type="button" class="tab-btn" data-tab="tabBody">Body</button>
+        </div>
+
+        <!-- Params Tab -->
+        <div class="tab-pane active" id="tabParams">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+            <span style="font-size: 12px; color: var(--text-muted);">Query Key-Value Pairs</span>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="addKeyValueRow('paramsContainer')">+ Add Param</button>
+          </div>
+          <div id="paramsContainer">
+            <div class="key-value-row" style="display: flex; gap: 8px; margin-bottom: 8px; align-items: center;">
+              <input type="text" class="form-input row-key font-mono" placeholder="Key" value="" style="flex: 1;" />
+              <input type="text" class="form-input row-val font-mono" placeholder="Value" value="" style="flex: 2;" />
+              <button type="button" class="btn btn-secondary btn-sm" onclick="this.parentElement.remove()">✕</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Headers Tab -->
+        <div class="tab-pane" id="tabHeaders">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+            <span style="font-size: 12px; color: var(--text-muted);">Request HTTP Headers</span>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="addKeyValueRow('headersContainer')">+ Add Header</button>
+          </div>
+          <div id="headersContainer">
+            <div class="key-value-row" style="display: flex; gap: 8px; margin-bottom: 8px; align-items: center;">
+              <input type="text" class="form-input row-key font-mono" placeholder="Header Name" value="Accept" style="flex: 1;" />
+              <input type="text" class="form-input row-val font-mono" placeholder="Header Value" value="application/json" style="flex: 2;" />
+              <button type="button" class="btn btn-secondary btn-sm" onclick="this.parentElement.remove()">✕</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Auth Tab -->
+        <div class="tab-pane" id="tabAuth">
+          <div class="form-group" style="margin-bottom: 14px;">
+            <label class="form-label">Authentication Type</label>
+            <select id="rbAuthType" class="form-select font-mono">
+              <option value="NONE">No Auth</option>
+              <option value="BEARER">Bearer Token</option>
+              <option value="BASIC">Basic Auth</option>
+              <option value="API_KEY">API Key</option>
+            </select>
+          </div>
+
+          <!-- Bearer Token Fields -->
+          <div id="authBearerSection" style="display: none;">
+            <div class="form-group">
+              <label class="form-label">Bearer Token</label>
+              <input type="text" id="rbBearerToken" class="form-input font-mono" placeholder="eyJhbGciOiJIUzI1NiIsInR..." />
+            </div>
+          </div>
+
+          <!-- Basic Auth Fields -->
+          <div id="authBasicSection" style="display: none;">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+              <div class="form-group">
+                <label class="form-label">Username</label>
+                <input type="text" id="rbBasicUsername" class="form-input font-mono" placeholder="username" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Password</label>
+                <input type="password" id="rbBasicPassword" class="form-input font-mono" placeholder="password" />
+              </div>
+            </div>
+          </div>
+
+          <!-- API Key Fields -->
+          <div id="authApiKeySection" style="display: none;">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
+              <div class="form-group">
+                <label class="form-label">Key Name</label>
+                <input type="text" id="rbApiKeyName" class="form-input font-mono" placeholder="X-API-Key" value="X-API-Key" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Key Value</label>
+                <input type="text" id="rbApiKeyValue" class="form-input font-mono" placeholder="api_key_secret..." />
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Add Key To</label>
+              <select id="rbApiKeyAddTo" class="form-select font-mono">
+                <option value="header">Request Header</option>
+                <option value="query">Query Parameter</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Body Tab -->
+        <div class="tab-pane" id="tabBody">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+            <div style="display: flex; gap: 12px; font-size: 13px;">
+              <label style="cursor: pointer;"><input type="radio" name="bodyType" value="none" checked> None</label>
+              <label style="cursor: pointer;"><input type="radio" name="bodyType" value="json"> JSON</label>
+              <label style="cursor: pointer;"><input type="radio" name="bodyType" value="formdata"> Form-Data</label>
+              <label style="cursor: pointer;"><input type="radio" name="bodyType" value="raw"> Raw</label>
+            </div>
+            <button type="button" id="rbFormatJsonBtn" class="btn btn-secondary btn-sm">Format JSON</button>
+          </div>
+
+          <!-- JSON/Raw Editor -->
+          <div id="bodyTextSection">
+            <textarea id="rbBody" class="form-input font-mono" rows="8" placeholder='{\n  "title": "foo",\n  "userId": 1\n}'>{{ prefill.body }}</textarea>
+          </div>
+
+          <!-- Form-data Row Editor -->
+          <div id="bodyFormSection" style="display: none;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+              <span style="font-size: 11px; color: var(--text-muted);">Key-Value Form Fields</span>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="addKeyValueRow('formDataContainer')">+ Add Field</button>
+            </div>
+            <div id="formDataContainer">
+              <div class="key-value-row" style="display: flex; gap: 8px; margin-bottom: 8px; align-items: center;">
+                <input type="text" class="form-input row-key font-mono" placeholder="Field" value="" style="flex: 1;" />
+                <input type="text" class="form-input row-val font-mono" placeholder="Value" value="" style="flex: 2;" />
+                <button type="button" class="btn btn-secondary btn-sm" onclick="this.parentElement.remove()">✕</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border-color); font-size: 12px; color: var(--text-muted); display: flex; align-items: center; gap: 6px;">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2.5"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        <span><b>SSRF Hardened:</b> Loopbacks, private subnets (RFC 1918), and cloud metadata destinations are strictly rejected.</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right Column: Response Inspector -->
+  <div class="card" style="box-shadow: var(--shadow-sm); border-radius: 10px;">
+    <div class="card-header" style="padding: 16px 20px;">
+      <h3 class="card-title" style="font-size: 15px;">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+        Response Inspector
+      </h3>
+      <div id="respMetaBar" style="display: flex; gap: 8px; align-items: center;">
+        <span id="respStatusBadge" class="badge-status badge-neutral">Ready</span>
+        <span id="respLatencyBadge" class="badge-status badge-neutral">0ms</span>
+        <span id="respSizeBadge" class="badge-status badge-neutral">0 B</span>
+      </div>
+    </div>
+    <div class="card-body" style="padding: 20px;">
+      <!-- Empty State -->
+      <div id="respEmptyState" class="empty-state" style="padding: 70px 20px;">
+        <svg class="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+        </svg>
+        <h4 class="empty-state-title">Ready to Test</h4>
+        <p class="empty-state-desc">Enter an endpoint URL on the left and click "Send" to inspect the live HTTP status, latency, headers, and body.</p>
+      </div>
+
+      <!-- Loading State -->
+      <div id="respLoadingState" style="display: none; text-align: center; padding: 70px 20px;">
+        <div style="font-size: 16px; font-weight: 600; margin-bottom: 8px; color: var(--primary);">
+          Executing Outbound Request...
+        </div>
+        <p style="font-size: 13px; color: var(--text-muted);">Validating destination IP against SSRF guard and streaming response.</p>
+      </div>
+
+      <!-- Response Content Tabs -->
+      <div id="respContainer" style="display: none;" class="resp-tabs-container">
+        <div class="tab-nav">
+          <button type="button" class="tab-btn active" data-tab="tabRespBody">Response Body</button>
+          <button type="button" class="tab-btn" data-tab="tabRespHeaders">Headers</button>
+          <div style="margin-left: auto;">
+            <button type="button" id="copyRespBtn" class="btn btn-secondary btn-sm">Copy Body</button>
+          </div>
+        </div>
+
+        <div class="tab-pane active" id="tabRespBody">
+          <pre id="respBodyViewer" class="code-block" style="min-height: 280px;"></pre>
+        </div>
+
+        <div class="tab-pane" id="tabRespHeaders">
+          <pre id="respHeadersViewer" class="code-block" style="min-height: 280px;"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Save As Endpoint Modal -->
+<div id="saveEndpointModal" class="modal-backdrop" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center;">
+  <div class="card" style="width: 480px; max-width: 90%; box-shadow: var(--shadow-lg); border-radius: 12px; margin: auto;">
+    <div class="card-header" style="padding: 18px 24px;">
+      <h3 style="margin: 0; font-size: 16px; font-weight: 700; color: var(--text-main);">Save Request as Endpoint</h3>
+      <button type="button" onclick="closeSaveModal()" style="background: none; border: none; font-size: 18px; cursor: pointer; color: var(--text-muted);">✕</button>
+    </div>
+    <div class="card-body" style="padding: 24px;">
+      <div class="form-group">
+        <label class="form-label">Project</label>
+        <select id="modalProjectSelect" class="form-select">
+          {% for p in projects %}
+            <option value="{{ p.id }}">{{ p.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Endpoint Name</label>
+        <input type="text" id="modalEndpointName" class="form-input" placeholder="e.g. Get User 1 Profile" required />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Expected Status Code</label>
+        <input type="number" id="modalExpectedStatus" class="form-input" value="200" min="100" max="599" />
+      </div>
+      <div style="display: flex; gap: 10px; margin-top: 20px;">
+        <button type="button" id="modalSaveConfirmBtn" class="btn btn-primary" style="flex: 1;">Save Endpoint</button>
+        <button type="button" onclick="closeSaveModal()" class="btn btn-secondary">Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- History Drawer Modal -->
+<div id="historyModal" class="modal-backdrop" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center;">
+  <div class="card" style="width: 640px; max-width: 90%; max-height: 80vh; display: flex; flex-direction: column; box-shadow: var(--shadow-lg); border-radius: 12px; margin: auto;">
+    <div class="card-header" style="padding: 16px 20px;">
+      <h3 style="margin: 0; font-size: 16px; font-weight: 700; color: var(--text-main);">Request Execution History</h3>
+      <button type="button" onclick="closeHistoryModal()" style="background: none; border: none; font-size: 18px; cursor: pointer; color: var(--text-muted);">✕</button>
+    </div>
+    <div style="overflow-y: auto; padding: 12px; flex: 1;" id="historyListContainer">
+      {% for item in recent_history %}
+      <div style="padding: 10px 14px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; cursor: pointer; border-radius: 6px; transition: background 0.2s;" onmouseover="this.style.background='var(--bg-card-hover)'" onmouseout="this.style.background='transparent'" onclick="loadHistoryItem({{ item.id }})">
+        <div>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <span class="badge-status badge-neutral" style="font-weight: 700; font-size: 10px;">{{ item.method }}</span>
+            <span style="font-family: monospace; font-size: 12px; color: var(--text-main); font-weight: 500;">{{ item.url }}</span>
+          </div>
+          <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">
+            Status: <b>{{ item.status_code|default:"Error" }}</b> &bull; Latency: <b>{{ item.elapsed_ms|floatformat:1 }}ms</b> &bull; {{ item.created_at|timesince }} ago
+          </div>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" style="font-size: 11px; padding: 4px 8px;">Load</button>
+      </div>
+      {% empty %}
+      <div style="text-align: center; color: var(--text-muted); padding: 40px;">No requests recorded in history yet.</div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{% static 'js/request_builder.js' %}"></script>
+{% endblock %}

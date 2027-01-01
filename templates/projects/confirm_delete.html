@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+{% block title %}Delete {{ project.name }} — API Sentinel{% endblock %}
+
+{% block content %}
+<div style="max-width: 500px; margin: 40px auto;">
+  <div class="card" style="border-color: var(--danger-border);">
+    <div class="card-header" style="background-color: var(--danger-bg);">
+      <h2 class="card-title" style="color: var(--danger);">Confirm Project Deletion</h2>
+    </div>
+    <div class="card-body">
+      <p style="margin-bottom: 16px;">
+        Are you sure you want to permanently delete <b>{{ project.name }}</b>?
+      </p>
+      <div style="background-color: var(--danger-bg); border: 1px solid var(--danger-border); padding: 12px; border-radius: var(--radius-sm); font-size: 13px; color: var(--danger); margin-bottom: 20px;">
+        ⚠️ This action cannot be undone. All associated endpoints, test suites, test runs, assertions, and historical logs will be permanently deleted.
+      </div>
+
+      <form method="POST">
+        {% csrf_token %}
+        <div style="display: flex; gap: 10px;">
+          <button type="submit" class="btn btn-danger">Yes, Delete Project</button>
+          <a href="{% url 'project_detail' project.id %}" class="btn btn-secondary">Cancel</a>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
