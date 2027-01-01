@@ -119,15 +119,21 @@ def validate_outbound_url(url: str, allow_custom_ports: bool = True) -> tuple[st
     # If the hostname is already an IP address literal, validate it directly
     try:
         ip = ipaddress.ip_address(hostname)
+    except ValueError:
+        ip = None  # It's a standard domain name, proceed to DNS resolution
+
+    if ip is not None:
         allowed, reason = is_ip_allowed(str(ip))
         if not allowed:
             raise SSRFSecurityError(f"SSRF Protection: {reason}")
         return cleaned_url, [str(ip)]
-    except ValueError:
-        pass  # It's a standard domain name, proceed to DNS resolution
 
     # Resolve hostname via DNS and check every candidate IP address
-    port = parsed.port or (443 if scheme == 'https' else 80)
+    try:
+        port = parsed.port
+    except ValueError as e:
+        raise SSRFSecurityError(f"Invalid port in URL: {e}")
+    port = port or (443 if scheme == 'https' else 80)
     resolved_ips: list[str] = []
 
     try:

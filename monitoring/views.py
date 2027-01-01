@@ -40,8 +40,8 @@ def monitor_create_view(request):
     endpoint_id = request.GET.get('endpoint')
     if endpoint_id:
         try:
-            initial['endpoint'] = Endpoint.objects.get(id=endpoint_id, project__owner=user)
-        except Endpoint.DoesNotExist:
+            initial['endpoint'] = Endpoint.objects.get(id=int(endpoint_id), project__owner=user)
+        except (Endpoint.DoesNotExist, TypeError, ValueError):
             pass
 
     if request.method == 'POST':

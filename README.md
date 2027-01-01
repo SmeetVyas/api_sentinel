@@ -59,7 +59,7 @@ api-sentinel/
 ├── services/             # Shared services: http_client, email_service, monitor_worker, crypto
 ├── templates/            # Jinja/Django HTML templates (auth, admin, monitoring, etc.)
 ├── static/               # CSS, JS, images
-├── tests/                # Pytest test suite (71+ tests)
+├── tests/                # Pytest test suite (72 tests)
 ├── .env.example          # Environment variable reference
 ├── requirements.txt      # Python dependencies
 └── manage.py
@@ -111,7 +111,7 @@ python manage.py migrate
 python manage.py createsuperuser
 
 # 7. (Optional) Load demo data
-python manage.py setup_demo_data
+python manage.py seed_demo_data
 
 # 8. Start the development server
 python manage.py runserver
@@ -141,7 +141,7 @@ python manage.py migrate
 python manage.py createsuperuser
 
 # 7. (Optional) Load demo data
-python manage.py setup_demo_data
+python manage.py seed_demo_data
 
 # 8. Start the dev server
 python manage.py runserver
@@ -307,12 +307,12 @@ python -m pytest tests/test_auth_system.py::TestAuthenticationSystem::test_login
 | `test_projects.py` | 3 | ✅ All Pass |
 | `test_reports.py` | 3 | ✅ All Pass |
 | `test_test_engine.py` | 3 | ✅ All Pass |
-| `test_assertion_engine.py` | 8 | ✅ All Pass |
+| `test_assertion_engine.py` | 10 | ✅ All Pass |
 | `test_crypto_service.py` | 4 | ✅ All Pass |
 | `test_http_client.py` | 4 | ✅ All Pass |
-| `test_ssrf_guard.py` | 10 | ✅ All Pass |
+| `test_ssrf_guard.py` | 15 | ✅ All Pass |
 | `test_endpoints.py` | 3 | ✅ All Pass |
-| **Total** | **71** | **✅ All Pass** |
+| **Total** | **72** | **✅ All Pass** |
 
 > **Note**: Tests use an isolated in-memory SQLite database. All mocked external HTTP calls use `unittest.mock.patch`. No real API requests are made during testing.
 
@@ -333,7 +333,7 @@ API Sentinel ships with a one-click demo mode.
 | Field | Value |
 |---|---|
 | Username | `demo_user` |
-| Password | `Demo@Sentinel2026!` |
+| Password | `SentinelPass2026!` |
 
 ### Demo Limitations
 
@@ -457,7 +457,7 @@ api-sentinel/
 │   ├── projects/               # Project list, detail (export/import)
 │   ├── monitoring/             # Monitor dashboard, schedule forms
 │   └── 400.html / 403.html / 404.html / 500.html
-├── tests/                      # 71 pytest test cases across 14 modules
+├── tests/                      # 72 pytest test cases across 14 modules
 ├── .env.example                # Environment variable reference
 ├── requirements.txt
 └── manage.py

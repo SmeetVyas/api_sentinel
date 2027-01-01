@@ -6,6 +6,7 @@ Designed with security, SSRF hardening, and developer ergonomics in mind.
 """
 
 import os
+import sys
 from pathlib import Path
 from dotenv import load_dotenv
 import dj_database_url
@@ -150,7 +151,20 @@ USE_TZ = True
 STATIC_URL = '/static/'
 STATICFILES_DIRS = [BASE_DIR / 'static']
 STATIC_ROOT = BASE_DIR / 'staticfiles'
-STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+# Use WhiteNoise's hashed/compressed storage for collectstatic and once a manifest
+# exists; fall back to plain storage in dev/tests where collectstatic has not been run.
+_STATICFILES_BACKEND = 'django.contrib.staticfiles.storage.StaticFilesStorage'
+if 'collectstatic' in sys.argv or (STATIC_ROOT / 'staticfiles.json').exists():
+    _STATICFILES_BACKEND = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+STORAGES = {
+    'default': {
+        'BACKEND': 'django.core.files.storage.FileSystemStorage',
+    },
+    'staticfiles': {
+        'BACKEND': _STATICFILES_BACKEND,
+    },
+}
+WHITENOISE_MANIFEST_STRICT = False
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 

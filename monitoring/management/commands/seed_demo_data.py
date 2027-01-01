@@ -143,61 +143,63 @@ class Command(BaseCommand):
 
         # 6. Seed Historical Test Runs for Regression Comparison & Dashboard charts
         now = timezone.now()
-        
-        # Run 1: Baseline (2 days ago - all passed)
-        run1 = TestRun.objects.create(
-            project=project,
-            suite=suite,
-            triggered_by=user,
-            status='PASSED',
-            total_tests=3,
-            passed_tests=3,
-            failed_tests=0,
-            total_duration_ms=420.5,
-            environment_label='Staging',
-            started_at=now - timedelta(days=2),
-            completed_at=now - timedelta(days=2) + timedelta(seconds=1),
-        )
-        TestResult.objects.create(
-            test_run=run1, test_case=tc1, endpoint=ep1, name=tc1.name, passed=True,
-            status_code=200, elapsed_ms=110.2, response_body_preview='{"id": 1, "name": "Leanne Graham", "email": "Sincere@april.biz"}'
-        )
-        TestResult.objects.create(
-            test_run=run1, test_case=tc2, endpoint=ep2, name=tc2.name, passed=True,
-            status_code=201, elapsed_ms=175.8, response_body_preview='{"id": 101, "title": "Payment Order #4092"}'
-        )
-        TestResult.objects.create(
-            test_run=run1, test_case=tc3, endpoint=ep3, name=tc3.name, passed=True,
-            status_code=200, elapsed_ms=134.5, response_body_preview='{"headers": {"Host": "httpbin.org"}}'
-        )
 
-        # Run 2: Comparison (Yesterday - 1 performance spike, 1 regression)
-        run2 = TestRun.objects.create(
-            project=project,
-            suite=suite,
-            triggered_by=user,
-            status='FAILED',
-            total_tests=3,
-            passed_tests=2,
-            failed_tests=1,
-            total_duration_ms=895.0,
-            environment_label='Production/Staging',
-            started_at=now - timedelta(days=1),
-            completed_at=now - timedelta(days=1) + timedelta(seconds=2),
-        )
-        TestResult.objects.create(
-            test_run=run2, test_case=tc1, endpoint=ep1, name=tc1.name, passed=True,
-            status_code=200, elapsed_ms=115.0, response_body_preview='{"id": 1, "name": "Leanne Graham", "email": "Sincere@april.biz"}'
-        )
-        TestResult.objects.create(
-            test_run=run2, test_case=tc2, endpoint=ep2, name=tc2.name, passed=False,
-            status_code=500, elapsed_ms=510.0, error_message="Expected status 201, received 500",
-            response_body_preview='{"error": "Internal Database Timeout"}'
-        )
-        TestResult.objects.create(
-            test_run=run2, test_case=tc3, endpoint=ep3, name=tc3.name, passed=True,
-            status_code=200, elapsed_ms=270.0, response_body_preview='{"headers": {"Host": "httpbin.org"}}'
-        )
+        # Only seed historical runs once so repeated seeding does not duplicate demo history
+        if not TestRun.objects.filter(suite=suite).exists():
+            # Run 1: Baseline (2 days ago - all passed)
+            run1 = TestRun.objects.create(
+                project=project,
+                suite=suite,
+                triggered_by=user,
+                status='PASSED',
+                total_tests=3,
+                passed_tests=3,
+                failed_tests=0,
+                total_duration_ms=420.5,
+                environment_label='Staging',
+                completed_at=now - timedelta(days=2) + timedelta(seconds=1),
+            )
+            TestRun.objects.filter(pk=run1.pk).update(started_at=now - timedelta(days=2))
+            TestResult.objects.create(
+                test_run=run1, test_case=tc1, endpoint=ep1, name=tc1.name, passed=True,
+                status_code=200, elapsed_ms=110.2, response_body_preview='{"id": 1, "name": "Leanne Graham", "email": "Sincere@april.biz"}'
+            )
+            TestResult.objects.create(
+                test_run=run1, test_case=tc2, endpoint=ep2, name=tc2.name, passed=True,
+                status_code=201, elapsed_ms=175.8, response_body_preview='{"id": 101, "title": "Payment Order #4092"}'
+            )
+            TestResult.objects.create(
+                test_run=run1, test_case=tc3, endpoint=ep3, name=tc3.name, passed=True,
+                status_code=200, elapsed_ms=134.5, response_body_preview='{"headers": {"Host": "httpbin.org"}}'
+            )
+
+            # Run 2: Comparison (Yesterday - 1 performance spike, 1 regression)
+            run2 = TestRun.objects.create(
+                project=project,
+                suite=suite,
+                triggered_by=user,
+                status='FAILED',
+                total_tests=3,
+                passed_tests=2,
+                failed_tests=1,
+                total_duration_ms=895.0,
+                environment_label='Production/Staging',
+                completed_at=now - timedelta(days=1) + timedelta(seconds=2),
+            )
+            TestRun.objects.filter(pk=run2.pk).update(started_at=now - timedelta(days=1))
+            TestResult.objects.create(
+                test_run=run2, test_case=tc1, endpoint=ep1, name=tc1.name, passed=True,
+                status_code=200, elapsed_ms=115.0, response_body_preview='{"id": 1, "name": "Leanne Graham", "email": "Sincere@april.biz"}'
+            )
+            TestResult.objects.create(
+                test_run=run2, test_case=tc2, endpoint=ep2, name=tc2.name, passed=False,
+                status_code=500, elapsed_ms=510.0, error_message="Expected status 201, received 500",
+                response_body_preview='{"error": "Internal Database Timeout"}'
+            )
+            TestResult.objects.create(
+                test_run=run2, test_case=tc3, endpoint=ep3, name=tc3.name, passed=True,
+                status_code=200, elapsed_ms=270.0, response_body_preview='{"headers": {"Host": "httpbin.org"}}'
+            )
 
         # 7. Create Monitor Schedule
         monitor, _ = MonitorSchedule.objects.get_or_create(

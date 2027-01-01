@@ -22,7 +22,10 @@ def suite_list_view(request):
     
     suites = TestSuite.objects.filter(project__owner=user).select_related('project')
     if project_id and project_id != 'all':
-        suites = suites.filter(project_id=project_id)
+        try:
+            suites = suites.filter(project_id=int(project_id))
+        except (TypeError, ValueError):
+            pass
 
     projects = Project.objects.filter(owner=user)
     return render(request, 'testing/suite_list.html', {
@@ -40,8 +43,8 @@ def suite_create_view(request):
     project_id = request.GET.get('project') or request.session.get('active_project_id')
     if project_id:
         try:
-            initial['project'] = Project.objects.get(id=project_id, owner=user)
-        except Project.DoesNotExist:
+            initial['project'] = Project.objects.get(id=int(project_id), owner=user)
+        except (Project.DoesNotExist, TypeError, ValueError):
             pass
 
     if request.method == 'POST':
@@ -225,10 +228,16 @@ def history_view(request):
     runs = TestRun.objects.filter(project__owner=user).select_related('project', 'suite', 'triggered_by')
 
     if project_id and project_id != 'all':
-        runs = runs.filter(project_id=project_id)
+        try:
+            runs = runs.filter(project_id=int(project_id))
+        except (TypeError, ValueError):
+            pass
 
     if suite_id and suite_id != 'all':
-        runs = runs.filter(suite_id=suite_id)
+        try:
+            runs = runs.filter(suite_id=int(suite_id))
+        except (TypeError, ValueError):
+            pass
 
     if status_filter:
         runs = runs.filter(status=status_filter.upper())
@@ -275,9 +284,14 @@ def regression_compare_view(request):
     comparison_run = None
 
     if base_id and comp_id:
-        baseline_run = get_object_or_404(TestRun, pk=base_id, project__owner=user)
-        comparison_run = get_object_or_404(TestRun, pk=comp_id, project__owner=user)
-        comparison_data = compare_test_runs(baseline_run, comparison_run)
+        try:
+            base_pk, comp_pk = int(base_id), int(comp_id)
+        except (TypeError, ValueError):
+            base_pk = comp_pk = None
+        if base_pk is not None and comp_pk is not None:
+            baseline_run = get_object_or_404(TestRun, pk=base_pk, project__owner=user)
+            comparison_run = get_object_or_404(TestRun, pk=comp_pk, project__owner=user)
+            comparison_data = compare_test_runs(baseline_run, comparison_run)
 
     return render(request, 'testing/regression_compare.html', {
         'runs': runs,

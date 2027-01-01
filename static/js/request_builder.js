@@ -103,18 +103,38 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
 
-  // Key-Value Rows Management
+  // Key-Value Rows Management (DOM-built to avoid injecting untrusted values as HTML)
   window.addKeyValueRow = function (containerId, key = '', val = '') {
     const container = document.getElementById(containerId);
     if (!container) return;
     const row = document.createElement('div');
     row.className = 'key-value-row';
-    row.style = 'display: flex; gap: 8px; margin-bottom: 8px; align-items: center;';
-    row.innerHTML = `
-      <input type="text" class="form-input row-key font-mono" placeholder="Key" value="${key}" style="flex: 1;" />
-      <input type="text" class="form-input row-val font-mono" placeholder="Value" value="${val}" style="flex: 2;" />
-      <button type="button" class="btn btn-secondary btn-sm" onclick="this.parentElement.remove()" title="Remove">✕</button>
-    `;
+    row.style.cssText = 'display: flex; gap: 8px; margin-bottom: 8px; align-items: center;';
+
+    const keyInput = document.createElement('input');
+    keyInput.type = 'text';
+    keyInput.className = 'form-input row-key font-mono';
+    keyInput.placeholder = 'Key';
+    keyInput.value = key;
+    keyInput.style.flex = '1';
+
+    const valInput = document.createElement('input');
+    valInput.type = 'text';
+    valInput.className = 'form-input row-val font-mono';
+    valInput.placeholder = 'Value';
+    valInput.value = val;
+    valInput.style.flex = '2';
+
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.className = 'btn btn-secondary btn-sm';
+    removeBtn.title = 'Remove';
+    removeBtn.textContent = '✕';
+    removeBtn.addEventListener('click', function () { row.remove(); });
+
+    row.appendChild(keyInput);
+    row.appendChild(valInput);
+    row.appendChild(removeBtn);
     container.appendChild(row);
   };
 
@@ -248,7 +268,7 @@ document.addEventListener('DOMContentLoaded', function () {
     respSizeBadge.textContent = formatBytes(res.size_bytes || 0);
 
     // Formatted Body
-    if (res.is_json && res.parsed_json) {
+    if (res.is_json && res.parsed_json !== null && res.parsed_json !== undefined) {
       respBodyViewer.textContent = JSON.stringify(res.parsed_json, null, 2);
     } else {
       respBodyViewer.textContent = res.body || '(Empty Response Body)';
@@ -384,7 +404,7 @@ document.addEventListener('DOMContentLoaded', function () {
   };
 
   function formatBytes(bytes) {
-    if (bytes === 0) return '0 B';
+    if (!bytes || bytes <= 0) return '0 B';
     const k = 1024;
     const sizes = ['B', 'KB', 'MB', 'GB'];
     const i = Math.floor(Math.log(bytes) / Math.log(k));

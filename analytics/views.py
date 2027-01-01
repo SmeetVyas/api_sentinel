@@ -22,13 +22,23 @@ def analytics_overview_view(request):
     """
     user = request.user
     project_id = request.GET.get('project') or request.session.get('active_project_id')
-    days_range = int(request.GET.get('days', 30))
+    try:
+        days_range = int(request.GET.get('days', 30))
+    except (TypeError, ValueError):
+        days_range = 30
+    days_range = max(1, min(days_range, 365))
 
     since_date = timezone.now() - timedelta(days=days_range)
 
     runs_qs = TestRun.objects.filter(project__owner=user, started_at__gte=since_date)
+    project_pk = None
     if project_id and project_id != 'all':
-        runs_qs = runs_qs.filter(project_id=project_id)
+        try:
+            project_pk = int(project_id)
+        except (TypeError, ValueError):
+            project_pk = None
+    if project_pk is not None:
+        runs_qs = runs_qs.filter(project_id=project_pk)
 
     total_runs = runs_qs.count()
     passed_runs = runs_qs.filter(status='PASSED').count()
@@ -40,8 +50,8 @@ def analytics_overview_view(request):
 
     # Slowest endpoints
     results_qs = TestResult.objects.filter(test_run__project__owner=user, created_at__gte=since_date)
-    if project_id and project_id != 'all':
-        results_qs = results_qs.filter(test_run__project_id=project_id)
+    if project_pk is not None:
+        results_qs = results_qs.filter(test_run__project_id=project_pk)
 
     slowest_endpoints = (
         results_qs.values('name', 'endpoint__method', 'endpoint__url')

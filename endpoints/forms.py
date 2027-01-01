@@ -156,7 +156,9 @@ class EndpointForm(forms.ModelForm):
             auth_header = self.cleaned_data.get('auth_header_name', '').strip()
             
             if auth_type and auth_type != 'NONE' and auth_secret:
-                cred, _ = SecureCredential.objects.get_or_create(endpoint=instance)
+                cred = instance.credentials.order_by('-id').first()
+                if cred is None:
+                    cred = SecureCredential(endpoint=instance)
                 cred.credential_type = auth_type
                 cred.header_name = auth_header or 'Authorization'
                 cred.set_secret(auth_secret)

@@ -7,6 +7,7 @@ sanitized metrics, pass/fail breakdowns, latency stats, and failure details.
 
 import io
 from datetime import datetime
+from xml.sax.saxutils import escape as xml_escape
 from reportlab.lib.pagesizes import letter
 from reportlab.lib import colors
 from reportlab.lib.units import inch
@@ -96,7 +97,11 @@ def generate_test_run_pdf(test_run: TestRun) -> bytes:
     suite_name = test_run.suite.name if test_run.suite else "Ad-hoc Execution"
     from django.utils import timezone
     generated_at = timezone.now().strftime('%Y-%m-%d %H:%M:%S UTC')
-    elements.append(Paragraph(f"Project: <b>{test_run.project.name}</b> &nbsp;|&nbsp; Suite: <b>{suite_name}</b> &nbsp;|&nbsp; Generated: {generated_at}", subtitle_style))
+    elements.append(Paragraph(
+        f"Project: <b>{xml_escape(test_run.project.name)}</b> &nbsp;|&nbsp; "
+        f"Suite: <b>{xml_escape(suite_name)}</b> &nbsp;|&nbsp; Generated: {generated_at}",
+        subtitle_style
+    ))
     elements.append(Spacer(1, 14))
 
     # Metric Cards Summary Table
@@ -173,11 +178,11 @@ def generate_test_run_pdf(test_run: TestRun) -> bytes:
                     detail_msg = "; ".join(failed_assertions)
             
             results_data.append([
-                Paragraph(res.name[:35], cell_style),
+                Paragraph(xml_escape(res.name[:35]), cell_style),
                 status_para,
                 Paragraph(http_code, cell_style),
                 Paragraph(latency_str, cell_style),
-                Paragraph((detail_msg or "")[:120], cell_style),
+                Paragraph(xml_escape((detail_msg or "")[:120]), cell_style),
             ])
 
     results_table = Table(results_data, colWidths=[2.2*inch, 0.8*inch, 0.7*inch, 0.9*inch, 2.7*inch])

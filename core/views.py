@@ -16,6 +16,7 @@ from django.conf import settings
 from django.utils import timezone
 from django.core.management import call_command
 from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
 
 from core.models import Project, UserProfile, LoginHistory, Notification, AuditLog
 from core.forms import (
@@ -226,7 +227,13 @@ def login_view(request):
                 )
 
                 messages.success(request, f"Welcome back, {user.username}!")
-                next_url = request.GET.get('next') or 'dashboard'
+                next_url = request.GET.get('next') or ''
+                if not next_url or not url_has_allowed_host_and_scheme(
+                    next_url,
+                    allowed_hosts={request.get_host()},
+                    require_https=request.is_secure(),
+                ):
+                    next_url = 'dashboard'
                 return redirect(next_url)
             else:
                 # Failed login
@@ -273,7 +280,6 @@ def demo_login_view(request):
     Logs user into the isolated demo account with realistic sample projects, endpoints, and test suites.
     """
     demo_username = "demo_user"
-    demo_password = "SentinelPass2026!"
 
     try:
         user = User.objects.get(username=demo_username)
@@ -540,7 +546,9 @@ def notification_mark_read_view(request, pk):
     if request.headers.get('X-Requested-With') == 'XMLHttpRequest' or request.GET.get('ajax'):
         return JsonResponse({'success': True, 'id': pk})
 
-    next_url = request.META.get('HTTP_REFERER') or 'notifications_list'
+    next_url = request.META.get('HTTP_REFERER') or ''
+    if not next_url or not url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+        next_url = reverse('notifications_list')
     return redirect(next_url)
 
 
@@ -554,7 +562,9 @@ def notification_mark_all_read_view(request):
         return JsonResponse({'success': True})
 
     messages.success(request, "All notifications marked as read.")
-    next_url = request.META.get('HTTP_REFERER') or 'notifications_list'
+    next_url = request.META.get('HTTP_REFERER') or ''
+    if not next_url or not url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+        next_url = reverse('notifications_list')
     return redirect(next_url)
 
 
@@ -717,12 +727,16 @@ def dashboard_view(request):
     latency trends, pass/fail distribution, and recent test runs.
     """
     user = request.user
-    project_id = request.GET.get('project') or request.session.get('active_project_id')
+    raw_project_id = request.GET.get('project') or request.session.get('active_project_id')
+    try:
+        project_id = int(raw_project_id) if raw_project_id not in (None, '') else None
+    except (TypeError, ValueError):
+        project_id = None
 
     # Base querysets isolated by user ownership
     projects = Project.objects.filter(owner=user)
     active_project = None
-    if project_id:
+    if project_id is not None:
         try:
             active_project = projects.get(id=project_id)
         except Project.DoesNotExist:
@@ -881,12 +895,14 @@ def switch_project_view(request):
         request.session.pop('active_project_id', None)
     else:
         try:
-            proj = Project.objects.get(id=project_id, owner=request.user)
+            proj = Project.objects.get(id=int(project_id), owner=request.user)
             request.session['active_project_id'] = str(proj.id)
-        except Project.DoesNotExist:
+        except (Project.DoesNotExist, TypeError, ValueError):
             request.session.pop('active_project_id', None)
 
-    next_url = request.META.get('HTTP_REFERER') or 'dashboard'
+    next_url = request.META.get('HTTP_REFERER') or ''
+    if not next_url or not url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+        next_url = 'dashboard'
     return redirect(next_url)
 
 

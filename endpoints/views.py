@@ -11,6 +11,7 @@ from django.contrib import messages
 from django.http import JsonResponse, HttpResponse
 from django.views.decorators.http import require_POST
 from django.core.paginator import Paginator
+from django.db.models import Q
 
 from core.models import Project
 from endpoints.models import Endpoint, SecureCredential, RequestBuilderHistory
@@ -30,10 +31,13 @@ def endpoint_list_view(request):
     endpoints_qs = Endpoint.objects.filter(project__owner=user).select_related('project')
 
     if project_id and project_id != 'all':
-        endpoints_qs = endpoints_qs.filter(project_id=project_id)
+        try:
+            endpoints_qs = endpoints_qs.filter(project_id=int(project_id))
+        except (TypeError, ValueError):
+            pass
 
     if query:
-        endpoints_qs = endpoints_qs.filter(name__icontains=query) | endpoints_qs.filter(url__icontains=query)
+        endpoints_qs = endpoints_qs.filter(Q(name__icontains=query) | Q(url__icontains=query))
 
     if method_filter:
         endpoints_qs = endpoints_qs.filter(method=method_filter.upper())
@@ -65,8 +69,8 @@ def endpoint_create_view(request):
     project_id = request.GET.get('project') or request.session.get('active_project_id')
     if project_id:
         try:
-            initial_data['project'] = Project.objects.get(id=project_id, owner=user)
-        except Project.DoesNotExist:
+            initial_data['project'] = Project.objects.get(id=int(project_id), owner=user)
+        except (Project.DoesNotExist, TypeError, ValueError):
             pass
 
     # Pre-fill from request builder if redirected
@@ -179,7 +183,7 @@ def request_builder_view(request):
 
     if endpoint_id:
         try:
-            ep = Endpoint.objects.get(id=endpoint_id, project__owner=user)
+            ep = Endpoint.objects.get(id=int(endpoint_id), project__owner=user)
             prefill = {
                 'url': ep.url,
                 'method': ep.method,
@@ -190,11 +194,11 @@ def request_builder_view(request):
                 'timeout': ep.timeout_seconds,
                 'project_id': ep.project_id,
             }
-        except Endpoint.DoesNotExist:
+        except (Endpoint.DoesNotExist, TypeError, ValueError):
             pass
     elif history_id:
         try:
-            hist = RequestBuilderHistory.objects.get(id=history_id, user=user)
+            hist = RequestBuilderHistory.objects.get(id=int(history_id), user=user)
             prefill = {
                 'url': hist.url,
                 'method': hist.method,
@@ -206,7 +210,7 @@ def request_builder_view(request):
                 'body_type': hist.body_type,
                 'project_id': hist.project_id,
             }
-        except RequestBuilderHistory.DoesNotExist:
+        except (RequestBuilderHistory.DoesNotExist, TypeError, ValueError):
             pass
 
     # Recent history records
@@ -399,10 +403,18 @@ def request_builder_save_endpoint_api(request):
     headers = data.get('headers') or {}
     params = data.get('params') or {}
     body = data.get('body') or ""
-    expected_status = int(data.get('expected_status_code') or 200)
+    try:
+        expected_status = int(data.get('expected_status_code') or 200)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'Expected status code must be a valid integer.'}, status=400)
 
     if not name or not url:
         return JsonResponse({'error': 'Name and Target URL are required.'}, status=400)
+
+    try:
+        project_id = int(project_id)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'A valid project is required.'}, status=400)
 
     project = get_object_or_404(Project, id=project_id, owner=request.user)
 
@@ -510,6 +522,11 @@ def import_collection_view(request):
     (supports both native API Sentinel collection and Postman Collection v2.1 format).
     """
     project_id = request.POST.get('project_id')
+    try:
+        project_id = int(project_id)
+    except (TypeError, ValueError):
+        messages.error(request, "A valid target project is required for collection import.")
+        return redirect('project_list')
     project = get_object_or_404(Project, id=project_id, owner=request.user)
 
     uploaded_file = request.FILES.get('collection_file')
