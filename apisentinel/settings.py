@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 from dotenv import load_dotenv
 import dj_database_url
+from django.core.exceptions import ImproperlyConfigured
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -17,19 +18,49 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Load environment variables from .env file
 load_dotenv(BASE_DIR / '.env')
 
-# Security settings
-SECRET_KEY = os.getenv(
-    'DJANGO_SECRET_KEY',
-    'django-insecure-api-sentinel-fallback-dev-key-for-local-use'
-)
+# Vercel sets VERCEL=1 / VERCEL_ENV during both build and runtime
+IS_VERCEL = bool(os.getenv('VERCEL') or os.getenv('VERCEL_ENV'))
 
-DEBUG = os.getenv('DJANGO_DEBUG', 'True').lower() in ('true', '1', 'yes')
+# Security settings
+SECRET_KEY = (os.getenv('DJANGO_SECRET_KEY') or '').strip()
+if not SECRET_KEY:
+    if IS_VERCEL:
+        raise ImproperlyConfigured(
+            "DJANGO_SECRET_KEY is not set. Configure it in your Vercel project's "
+            "Environment Variables before deploying."
+        )
+    SECRET_KEY = 'django-insecure-api-sentinel-fallback-dev-key-for-local-use'
+
+_debug_env = os.getenv('DJANGO_DEBUG')
+if _debug_env is None:
+    DEBUG = not IS_VERCEL
+else:
+    DEBUG = _debug_env.strip().lower() in ('true', '1', 'yes')
 
 ALLOWED_HOSTS = [
     host.strip()
     for host in os.getenv('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1,testserver,*').split(',')
     if host.strip()
 ]
+
+
+def _vercel_hostnames():
+    hostnames = []
+    for var_name in ('VERCEL_URL', 'VERCEL_BRANCH_URL', 'VERCEL_PROJECT_PRODUCTION_URL'):
+        host = (os.getenv(var_name) or '').strip()
+        if '://' in host:
+            host = host.split('://', 1)[1]
+        host = host.strip('/')
+        if host:
+            hostnames.append(host)
+    return hostnames
+
+
+if IS_VERCEL:
+    # Keep Vercel deployment/preview hostnames allowed even when DJANGO_ALLOWED_HOSTS is restricted
+    for _vercel_hostname in _vercel_hostnames():
+        if _vercel_hostname not in ALLOWED_HOSTS:
+            ALLOWED_HOSTS.append(_vercel_hostname)
 
 # Application definition
 INSTALLED_APPS = [
@@ -82,16 +113,46 @@ WSGI_APPLICATION = 'apisentinel.wsgi.application'
 ASGI_APPLICATION = 'apisentinel.asgi.application'
 
 # Database
-# Supports PostgreSQL via DATABASE_URL; falls back to SQLite for local development
-DATABASE_URL = os.getenv('DATABASE_URL', '')
-if DATABASE_URL:
+# Local development uses SQLite by default. Vercel's serverless filesystem is
+# read-only (/tmp is ephemeral), so production requires a persistent PostgreSQL
+# database supplied through environment variables.
+def _resolve_database_url():
+    for name in (
+        'DATABASE_URL',
+        'POSTGRES_URL',
+        'POSTGRES_URL_NON_POOLING',
+        'DATABASE_URL_UNPOOLED',
+        'POSTGRES_PRISMA_URL',
+    ):
+        value = (os.getenv(name) or '').strip().strip('"').strip("'")
+        if not value:
+            continue
+        if IS_VERCEL and value.lower().startswith('sqlite'):
+            # SQLite cannot work on Vercel; skip stale sqlite values and keep looking
+            continue
+        return name, value
+    return None, ''
+
+
+_DB_ENV_NAME, _DATABASE_URL = _resolve_database_url()
+
+if _DATABASE_URL:
+    _conn_max_age = int(os.getenv('DB_CONN_MAX_AGE', '0' if IS_VERCEL else '600'))
     DATABASES = {
-        'default': dj_database_url.config(
-            default=DATABASE_URL,
-            conn_max_age=600,
-            conn_health_checks=True,
+        'default': dj_database_url.parse(
+            _DATABASE_URL,
+            conn_max_age=_conn_max_age,
+            conn_health_checks=_conn_max_age > 0,
         )
     }
+    if IS_VERCEL and DATABASES['default']['ENGINE'].endswith(('postgresql', 'postgres')):
+        DATABASES['default'].setdefault('OPTIONS', {}).setdefault('sslmode', 'require')
+elif IS_VERCEL:
+    raise ImproperlyConfigured(
+        "No PostgreSQL database is configured for Vercel. SQLite cannot persist on "
+        "Vercel's read-only serverless filesystem. Set DATABASE_URL (or POSTGRES_URL) "
+        "to your PostgreSQL connection string in Vercel's Environment Variables."
+    )
 else:
     DATABASES = {
         'default': {
@@ -129,11 +190,32 @@ SESSION_COOKIE_HTTPONLY = True
 CSRF_COOKIE_HTTPONLY = False  # Allows frontend JavaScript to read token for AJAX
 X_FRAME_OPTIONS = 'DENY'
 
+# Vercel terminates TLS at its proxy and forwards the original scheme
+if IS_VERCEL:
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv('DJANGO_CSRF_TRUSTED_ORIGINS', '').split(',')
+    if origin.strip()
+]
+if IS_VERCEL:
+    for _vercel_hostname in _vercel_hostnames():
+        _origin = f"https://{_vercel_hostname}"
+        if _origin not in CSRF_TRUSTED_ORIGINS:
+            CSRF_TRUSTED_ORIGINS.append(_origin)
+
 # Security Headers (Production)
 if not DEBUG:
     SECURE_BROWSER_XSS_FILTER = True
     SECURE_CONTENT_TYPE_NOSNIFF = True
-    if os.getenv('DJANGO_SECURE_SSL_REDIRECT', 'False').lower() in ('true', '1'):
+    _ssl_redirect_env = os.getenv('DJANGO_SECURE_SSL_REDIRECT')
+    _ssl_redirect = (
+        IS_VERCEL
+        if _ssl_redirect_env is None
+        else _ssl_redirect_env.strip().lower() in ('true', '1')
+    )
+    if _ssl_redirect:
         SECURE_SSL_REDIRECT = True
         SESSION_COOKIE_SECURE = True
         CSRF_COOKIE_SECURE = True
@@ -165,6 +247,9 @@ STORAGES = {
     },
 }
 WHITENOISE_MANIFEST_STRICT = False
+# Vercel's bundle has no collectstatic output; serve static files from finders so
+# CSS/JS still load when DEBUG=False.
+WHITENOISE_USE_FINDERS = IS_VERCEL
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 

@@ -170,7 +170,9 @@ All configuration is handled via environment variables. See [`.env.example`](.en
 | `DJANGO_SECRET_KEY` | ✅ | — | Django cryptographic secret key |
 | `DJANGO_DEBUG` | No | `True` | Debug mode (set `False` in production) |
 | `DJANGO_ALLOWED_HOSTS` | No | `localhost` | Comma-separated allowed hostnames |
-| `DATABASE_URL` | No | `sqlite:///db.sqlite3` | Database connection URL |
+| `DATABASE_URL` | Production | `sqlite:///db.sqlite3` (local only) | PostgreSQL connection URL. **Required on Vercel** (or use Vercel Postgres/Neon `POSTGRES_URL`) |
+| `DB_CONN_MAX_AGE` | No | `0` on Vercel / `600` locally | Database connection reuse in seconds |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | No | — | Comma-separated trusted HTTPS origins (Vercel domains are added automatically) |
 | `FIELD_ENCRYPTION_KEY` | No | auto | Key for encrypting stored credentials |
 | `EMAIL_BACKEND` | No | `console` | Email backend class |
 | `EMAIL_HOST` | No | `smtp.gmail.com` | SMTP host |
@@ -229,6 +231,43 @@ DJANGO_SECURE_SSL_REDIRECT=True
 DJANGO_SESSION_COOKIE_SECURE=True
 DJANGO_CSRF_COOKIE_SECURE=True
 ```
+
+### Vercel Deployment
+
+Vercel's serverless filesystem is read-only (`/tmp` is ephemeral and not shared between invocations), so **SQLite cannot be used in production**. API Sentinel automatically requires a PostgreSQL database whenever it detects Vercel (`VERCEL=1` / `VERCEL_ENV`); otherwise it keeps using local SQLite for development. If no PostgreSQL URL is configured on Vercel, startup fails with a clear configuration error instead of a database `OperationalError`.
+
+#### 1. Create a PostgreSQL database
+
+Use any managed PostgreSQL provider (Neon, Vercel Postgres/Marketplace, Supabase, etc.). If you attach Vercel Postgres or Neon through the Vercel Marketplace, Vercel injects `POSTGRES_URL` automatically and no manual `DATABASE_URL` is needed.
+
+#### 2. Configure Vercel Environment Variables
+
+In **Vercel → Project → Settings → Environment Variables** (Production and Preview), add:
+
+| Variable | Required | Example / Notes |
+|---|---|---|
+| `DATABASE_URL` | Yes (unless `POSTGRES_URL` is provided) | `postgresql://USER:PASSWORD@HOST:5432/DB_NAME?sslmode=require` — use the pooled connection string at runtime |
+| `DJANGO_SECRET_KEY` | Yes | Long random string; generate with `python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"` |
+| `DJANGO_DEBUG` | Recommended | `False` (defaults to `False` on Vercel when omitted) |
+| `DJANGO_ALLOWED_HOSTS` | Recommended | `api-sentinel-gjfd.vercel.app` (Vercel deployment/preview hostnames are appended automatically) |
+| `FIELD_ENCRYPTION_KEY` | Recommended | Stable 32+ character key used to encrypt stored API credentials; changing it makes existing stored secrets unreadable |
+| `EMAIL_BACKEND`, `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `DEFAULT_FROM_EMAIL` | Optional | Only needed to send real verification/reset emails |
+
+`POSTGRES_URL`, `POSTGRES_URL_NON_POOLING` and `DATABASE_URL_UNPOOLED` are also recognized as fallbacks. Any stale `sqlite://` value is ignored on Vercel. TLS (`sslmode=require`) is enforced automatically for PostgreSQL when not already present in the URL, and `SECURE_PROXY_SSL_HEADER`/`CSRF_TRUSTED_ORIGINS` are configured for Vercel's HTTPS proxy.
+
+#### 3. Apply database migrations
+
+Run migrations once against the production database from your machine (use the non-pooling/direct connection URL for migrations):
+
+```bash
+DATABASE_URL="postgresql://USER:PASSWORD@HOST:5432/DB_NAME?sslmode=require" python manage.py migrate --noinput
+```
+
+#### 4. Deploy
+
+Push to `main` (Vercel auto-deploys) or run `vercel --prod` from the Vercel CLI. Static files are served by WhiteNoise from the bundled `static/` directory on Vercel, so no `collectstatic` step is required there.
+
+> Never commit `.env` or paste real credentials into source files. Configure secrets only in the Vercel dashboard.
 
 ### Docker (Optional)
 
